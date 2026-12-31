@@ -1,0 +1,72 @@
+<?php
+
+namespace Tests\Feature\Saas;
+
+use Modules\Management\SaaSManagement\PlatformAdmin\Database\Models\Model as PlatformAdmin;
+use Tests\TenancyTestCase;
+
+/** F3.3 — platform admin is separate from shop users. */
+class PlatformAdminTest extends TenancyTestCase
+{
+    public function test_platform_admin_sees_all_shops(): void
+    {
+        $this->makeTenant('plat-a');
+        $this->makeTenant('plat-b');
+        $token = $this->platformToken();
+
+        $this->withToken($token)->getJson($this->centralUrl('api/platform/tenants?limit=100'))
+            ->assertOk()
+            ->assertJsonFragment(['slug' => 'plat-a'])
+            ->assertJsonFragment(['slug' => 'plat-b']);
+
+        $this->assertFalse(tenancy()->isCentral(), 'central mode does not leak out of the request');
+    }
+
+    public function test_wrong_password_is_rejected(): void
+    {
+        PlatformAdmin::create(['name' => 'Boss', 'email' => 'boss2@platform.test', 'password' => 'platform-123']);
+
+        $this->postJson($this->centralUrl('api/platform/login'), ['email' => 'boss2@platform.test', 'password' => 'nope'])
+            ->assertUnauthorized();
+    }
+
+    public function test_shop_tokens_do_not_open_the_platform_api(): void
+    {
+        $a = $this->makeTenant('plat-c');
+        $this->makeOwner($a);
+        $shopToken = $this->loginToken($a);
+
+        $this->freshAuth()->withToken($shopToken)->getJson($this->centralUrl('api/platform/tenants'))->assertUnauthorized();
+        $this->freshAuth()->withToken('')->getJson($this->centralUrl('api/platform/tenants'))->assertUnauthorized();
+    }
+
+    public function test_platform_routes_do_not_exist_on_shop_domains(): void
+    {
+        $a = $this->makeTenant('plat-d');
+
+        $this->postJson($this->shopUrl($a, 'api/platform/login'), ['email' => 'x@y.z', 'password' => 'x'])->assertNotFound();
+    }
+
+    public function test_platform_token_is_not_a_shop_token(): void
+    {
+        $a = $this->makeTenant('plat-e');
+        $token = $this->platformToken();
+
+        $this->freshAuth()->withToken($token)->getJson($this->shopUrl($a, 'api/v1/check_user'))->assertUnauthorized();
+    }
+
+    public function test_a_shops_login_page_shows_the_shop_and_the_platforms_does_not(): void
+    {
+        $this->withoutVite();
+        $shop = $this->makeTenant('brand-login');
+        tenancy()->runAs($shop, function () {
+            \App\Jobs\ProvisionTenantContent::setSetting('site_name', 'Brand Borka');
+            \App\Jobs\ProvisionTenantContent::setSetting('brand_color', '#8a1538');
+            \App\Jobs\ProvisionTenantContent::setSetting('image', 'avatar.png');
+        });
+
+        $this->get($this->shopUrl($shop, 'login'))->assertOk()->assertInertia(fn ($p) => $p->component('Auth/ShopLogin', false)
+            ->where('shop.name', 'Brand Borka')->where('shop.color', '#8a1538')->where('shop.logo', null));
+        $this->get($this->centralUrl('login'))->assertOk()->assertInertia(fn ($p) => $p->component('Auth/Login', false));
+    }
+}

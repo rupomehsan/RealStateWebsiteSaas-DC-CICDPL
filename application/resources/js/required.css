@@ -1,0 +1,9 @@
+/* The red star of boxes that must be filled in. It follows the box itself (its `required` attribute), so a form only has to
+   put a label before the box; `.req-text` is the text part of a label that has the box inside it. */
+label:has(+ :is(input, select, textarea):required:not([type="checkbox"], [type="radio"])):not(:has(.text-danger, .req, em, input, select, textarea))::after,
+label:has(+ :is(div, span) :is(input, select, textarea):required:not([type="checkbox"], [type="radio"])):not(:has(.text-danger, .req, em, input, select, textarea))::after,
+:is(.sl-row, .d-flex):has(+ :is(input, select, textarea):required) > label::after,
+:is(.sl-row, .d-flex):has(+ :is(div, span) > :is(input, select, textarea):required) > label::after,
+label:has(:is(input, select, textarea):required) > .req-text::after,
+.req-star::after { content: " *"; color: #dc2626; font-weight: 600; }
+.req { color: #dc2626; font-weight: 600; }

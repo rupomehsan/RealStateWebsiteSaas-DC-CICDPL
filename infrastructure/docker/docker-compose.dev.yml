@@ -1,0 +1,21 @@
+# Development: PHP changes are live without a new build. Used together with docker-compose.yml (see ./dev).
+x-code: &code
+  volumes:
+    - ../../application/app:/var/www/html/app
+    - ../../application/config:/var/www/html/config
+    - ../../application/database:/var/www/html/database
+    - ../../application/docs:/var/www/html/docs
+    - ../../application/lang:/var/www/html/lang
+    - ../../application/Modules:/var/www/html/Modules
+    - ../../application/resources:/var/www/html/resources
+    - ../../application/routes:/var/www/html/routes
+    - ../../application/tests:/var/www/html/tests
+    - ./php/dev.ini:/usr/local/etc/php/conf.d/zzz-dev.ini:ro
+
+services:
+  app:
+    <<: *code
+  queue:
+    <<: *code
+  scheduler:
+    <<: *code

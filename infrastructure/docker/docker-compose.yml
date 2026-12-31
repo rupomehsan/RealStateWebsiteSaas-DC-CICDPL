@@ -1,0 +1,231 @@
+# Containers, images and volumes are named after this: realestate-app-1, realestate_mysql_data, ...
+name: realestate
+
+services:
+
+  # ==========================================
+  # Laravel PHP-FPM Application
+  # ==========================================
+  app:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      target: app
+    image: realestate-app
+
+    restart: unless-stopped
+
+    env_file:
+      - ../../application/.env
+
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${MYSQL_DATABASE}
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+
+      CACHE_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      SESSION_DRIVER: redis
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    volumes:
+      - laravel_storage:/var/www/html/storage
+      - public_uploads:/var/www/html/public/uploads
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - app_network
+
+
+  # ==========================================
+  # Nginx Web Server
+  # ==========================================
+  nginx:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+      target: nginx
+
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:${APP_PORT:-8084}:80"
+
+    volumes:
+      - public_uploads:/var/www/html/public/uploads:ro
+
+    depends_on:
+      - app
+
+    networks:
+      - app_network
+
+
+  # ==========================================
+  # MySQL Database
+  # ==========================================
+  mysql:
+    image: mysql:8.0
+
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD is required}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:?MYSQL_DATABASE is required}
+      MYSQL_USER: ${MYSQL_USER:?MYSQL_USER is required}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?MYSQL_PASSWORD is required}
+
+    volumes:
+      - mysql_data:/var/lib/mysql
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - app_network
+
+
+  # ==========================================
+  # Redis Cache / Queue
+  # ==========================================
+  redis:
+    image: redis:7-alpine
+
+    restart: unless-stopped
+
+    command: redis-server --appendonly yes
+
+    volumes:
+      - redis_data:/data
+
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+    networks:
+      - app_network
+
+
+  # ==========================================
+  # Laravel Queue Worker
+  # ==========================================
+  queue:
+    image: realestate-app   # built by the app service
+    pull_policy: never
+
+    restart: unless-stopped
+
+    env_file:
+      - ../../application/.env
+
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${MYSQL_DATABASE}
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+
+      CACHE_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      SESSION_DRIVER: redis
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    command: php artisan queue:work redis --sleep=3 --tries=3 --timeout=90
+
+    volumes:
+      - laravel_storage:/var/www/html/storage
+      - public_uploads:/var/www/html/public/uploads
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - app_network
+
+
+  # ==========================================
+  # Laravel Scheduler
+  # ==========================================
+  scheduler:
+    image: realestate-app   # built by the app service
+    pull_policy: never
+
+    restart: unless-stopped
+
+    env_file:
+      - ../../application/.env
+
+    environment:
+      DB_CONNECTION: mysql
+      DB_HOST: mysql
+      DB_PORT: 3306
+      DB_DATABASE: ${MYSQL_DATABASE}
+      DB_USERNAME: ${MYSQL_USER}
+      DB_PASSWORD: ${MYSQL_PASSWORD}
+
+      CACHE_DRIVER: redis
+      QUEUE_CONNECTION: redis
+      SESSION_DRIVER: redis
+
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+    command: >
+      sh -c "while true; do
+      php artisan schedule:run --verbose --no-interaction;
+      sleep 60;
+      done"
+
+    volumes:
+      - laravel_storage:/var/www/html/storage
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+    networks:
+      - app_network
+
+
+# ==========================================
+# Persistent Docker Volumes
+# ==========================================
+volumes:
+  mysql_data:
+  redis_data:
+  laravel_storage:
+  public_uploads:
+
+
+# ==========================================
+# Docker Network
+# ==========================================
+networks:
+  app_network:
+    driver: bridge

@@ -1,0 +1,611 @@
+import { t } from "../../../../Shared/i18n.js";
+// @ts-ignore
+import { copyText, messengerPage, openMessenger, openWhatsApp, orderText, waNumber } from '../../../../Shared/chat.js';
+import { site_settings_store } from '../../../../GlobalStore/site_settings_store.js';
+
+let _slAutoTimer: ReturnType<typeof setInterval> | null = null;
+let _toastTimer: ReturnType<typeof setTimeout> | null = null;
+
+const EMOJIS = ['🍛', '🍕', '🍔', '🍜', '🥗', '🍗', '🥩', '🍲', '🧆', '🍮', '🌮', '🍟'];
+
+export const actions = {
+    // ── Lifecycle ──────────────────────────────────────────────────────────
+    async init(this: any) {
+        await Promise.all([
+            this.loadSiteSettings(),
+            this.loadHeroSection(),
+            this.loadProductsAndCategories(),
+            this.loadTestimonials(),
+            this.loadDeliveryAreas(),
+        ]);
+        this.startSliderAuto();
+    },
+
+    cleanup(this: any) {
+        if (_slAutoTimer) { clearInterval(_slAutoTimer); _slAutoTimer = null; }
+        if (_toastTimer)  { clearTimeout(_toastTimer);   _toastTimer  = null; }
+    },
+
+    // ── Site Settings ───────────────────────────────────────────────────────
+    async loadSiteSettings(this: any) {
+        try {
+            const store = site_settings_store();
+            await store.get_all_website_settings();
+
+            const name      = store.get_setting_value('site_name');
+            const logoRaw   = store.get_setting_value('image');
+            const phone     = store.get_setting_value('phone_number') || store.get_setting_value('phone_numbers');
+            const address   = store.get_setting_value('address');
+            const hours     = store.get_setting_value('business_hours');
+            const shortDesc  = store.get_setting_value('short_description');
+            const marquee    = store.get_setting_value('slogan');
+            const messenger = store.get_setting_value('messenger_url');
+            const whatsapp  = store.get_setting_value('whatsapp_number') || store.get_setting_value('whatsapp');
+
+            if (name)      this.siteData.name             = name;
+            if (logoRaw)   this.siteData.logoUrl          = this.resolveUrl(logoRaw);
+            if (phone)     this.siteData.phone            = phone;
+            if (address)   this.siteData.address          = address;
+            if (hours)     this.siteData.hours            = hours;
+            if (shortDesc) this.siteData.shortDescription = shortDesc;
+            if (marquee)   this.siteData.marqueeText      = marquee;
+
+            const facebook  = store.get_setting_value('facebook');
+            const instagram = store.get_setting_value('instagram');
+            const twitter   = store.get_setting_value('twitter');
+            const linkedin  = store.get_setting_value('linkedin');
+            const youtube   = store.get_setting_value('youtube');
+            if (facebook)  this.siteData.facebook  = facebook;
+            if (instagram) this.siteData.instagram = instagram;
+            if (twitter)   this.siteData.twitter   = twitter;
+            if (linkedin)  this.siteData.linkedin  = linkedin;
+            if (youtube)   this.siteData.youtube   = youtube;
+
+            // SEO fields
+            const metaTitle  = store.get_setting_value('meta_title');
+            const metaDesc   = store.get_setting_value('meta_description');
+            const metaKw     = store.get_setting_value('meta_keywords');
+            const ogImageRaw = store.get_setting_value('og_image') || store.get_setting_value('image');
+            const canonical  = store.get_setting_value('canonical_url');
+            const robots     = store.get_setting_value('robots');
+            if (metaTitle)  this.siteData.metaTitle       = metaTitle;
+            if (metaDesc)   this.siteData.metaDescription = metaDesc;
+            if (metaKw)     this.siteData.metaKeywords    = metaKw;
+            if (ogImageRaw) this.siteData.ogImage         = this.resolveUrl(ogImageRaw);
+            if (canonical)  this.siteData.canonicalUrl    = canonical;
+            if (robots)     this.siteData.robots          = robots;
+
+            this.whatsappNumber = waNumber(whatsapp);
+            // no Messenger link: the shop's Facebook page has the same name there
+            this.messengerPage = messengerPage(messenger) || messengerPage(store.get_setting_value('facebook'));
+        } catch (e) {
+            console.error('Site settings load failed:', e);
+        }
+    },
+
+    // ── Navigation ──────────────────────────────────────────────────────────
+    setNav(this: any, nav: string) {
+        this.activeNav = nav;
+    },
+
+    buildOrderMessage(this: any, short = false): string {
+        const lines = (this.cartItems as any[]).map((item: any) => {
+            const options = Object.entries(item.selectedAttributes || {}).map(([name, value]) => `${name}: ${value}`).join(', ');
+            return { name: options ? `${item.name} (${options})` : item.name, qty: Number(item.quantity || 0), price: Number(item.price) };
+        });
+        const area = this.ofShip == null ? null : (this.shippingOptions as any[]).find((o: any) => o.value === this.ofShip);
+
+        return orderText({
+            shop: this.siteData.name, lines, short,
+            delivery: area?.label || '', discount: Number(this.promoDiscount) || 0, total: this.ofGrandTotal, form: this.orderForm,
+        });
+    },
+
+    openWhatsApp(this: any) {
+        this.setNav('wa');
+        const number = this.whatsappNumber || waNumber(this.siteData.phone);
+        if (!number) return this.showToast(t('WhatsApp নম্বর দেওয়া নেই'));
+        openWhatsApp(number, this.buildOrderMessage());
+    },
+
+    openMessenger(this: any) {
+        this.setNav('msg');
+        if (!this.messengerPage) return this.showToast(t('Messenger পেজ দেওয়া নেই'));
+        const message = this.buildOrderMessage();
+        // stays until the customer comes back: Messenger does not always show the ready text
+        if (copyText(message)) this.showToast('অর্ডারের লেখা কপি হয়েছে। Messenger-এ না দেখালে পেস্ট করুন।', 8000);
+        openMessenger(this.messengerPage, message, this.buildOrderMessage(true));
+    },
+
+    scrollToMenu(this: any) {
+        const el = document.querySelector('.menu-section');
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+    },
+
+    // ── Cart ────────────────────────────────────────────────────────────────
+    addOne(this: any, id: number, attributes: Record<string, string> = {}) {
+        const key = `${id}::${Object.entries(attributes)
+            .sort(([a], [b]) => a.localeCompare(b))
+            .map(([name, value]) => `${encodeURIComponent(name)}=${encodeURIComponent(value)}`)
+            .join('&')}`;
+        this.cart = { ...this.cart, [key]: (this.cart[key] || 0) + 1 };
+        this.cartSelections = { ...this.cartSelections, [key]: attributes };
+        this.bumpBadge();
+        this.showToast(t('🛒 কার্টে যোগ হয়েছে!'));
+    },
+
+    removeOne(this: any, cartKey: string) {
+        if (!this.cart[cartKey]) return;
+        const c = { ...this.cart };
+        c[cartKey]--;
+        if (c[cartKey] === 0) {
+            delete c[cartKey];
+            const selections = { ...this.cartSelections };
+            delete selections[cartKey];
+            this.cartSelections = selections;
+        }
+        this.cart = c;
+    },
+
+    removeOneByProduct(this: any, id: number) {
+        const cartKey = Object.keys(this.cart).find((key) => key.startsWith(`${id}::`));
+        if (cartKey) this.removeOne(cartKey);
+    },
+
+    productQuantity(this: any, id: number): number {
+        return Object.entries(this.cart)
+            .filter(([key]) => key.startsWith(`${id}::`))
+            .reduce((sum, [, quantity]) => sum + Number(quantity), 0);
+    },
+
+    bumpBadge(this: any) {
+        this.cartBump = true;
+        setTimeout(() => { this.cartBump = false; }, 300);
+    },
+
+    openCart(this: any) {
+        this.cartOpen = true;
+        document.body.style.overflow = 'hidden';
+    },
+
+    closeCart(this: any) {
+        this.cartOpen = false;
+        document.body.style.overflow = '';
+    },
+
+    // ── Order Modal ─────────────────────────────────────────────────────────
+    openOrderModal(this: any) {
+        this.closeCart();
+        this.orderSuccess = false;
+        this.modalOpen = true;
+        document.body.style.overflow = 'hidden';
+    },
+
+    closeModal(this: any) {
+        this.modalOpen = false;
+        document.body.style.overflow = '';
+    },
+
+    // ── Cart Drawer Quick Checkout ───────────────────────────────────────────
+    async drawerCheckout(this: any) {
+        const { name, phone, address } = this.orderForm;
+        if (!name.trim() || !phone.trim() || phone.trim().length < 11 || !address.trim()) {
+            this.closeCart();
+            setTimeout(() => {
+                const el = document.getElementById('orderForm');
+                if (el) el.scrollIntoView({ behavior: 'smooth' });
+            }, 300);
+            this.showToast(t('📝 আগে নাম, মোবাইল ও ঠিকানা পূরণ করুন'));
+            return;
+        }
+        this.closeCart();
+        await this.ofSubmit();
+    },
+
+    // ── Place Order (cart modal) ─────────────────────────────────────────────
+    async placeOrder(this: any) {
+        const { name, phone, address, shipping } = this.modal;
+        if (!name.trim())                              { this.showToast(t('❌ নাম দিন')); return; }
+        if (!phone.trim() || phone.trim().length < 11) { this.showToast(t('❌ সঠিক মোবাইল নম্বর দিন')); return; }
+        if (!address.trim())                           { this.showToast(t('❌ ঠিকানা দিন')); return; }
+        if (this.cartItems.length === 0)               { this.showToast(t('❌ কার্ট খালি')); return; }
+
+        this.orderSubmitting = true;
+        try {
+            const items = this.cartItems.map((item: any) => ({
+                product_id:   item.id,
+                product_name: item.name,
+                quantity:     item.quantity,
+                unit_price:   item.price,
+                total_price:  item.price * item.quantity,
+                selected_attributes: item.selectedAttributes,
+            }));
+
+            const res = await fetch('/api/v1/public/place-order', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body:    JSON.stringify({
+                    customer_name:    name.trim(),
+                    customer_phone:   phone.trim(),
+                    delivery_address: address.trim(),
+                    shipping_charge:  Number(shipping),
+                    subtotal:         this.cartTotal,
+                    discount_amount:  0,
+                    total_amount:     this.cartTotal + Number(shipping),
+                    special_notes:    this.modal.note.trim() || null,
+                    items,
+                }),
+            });
+
+            const data = await res.json();
+            if (res.ok && data.status === 'success') {
+                this.orderSuccess = true;
+                this.cart = {};
+                this.cartSelections = {};
+                setTimeout(() => { this.closeModal(); this.orderSuccess = false; }, 4500);
+            } else {
+                this.showToast('❌ ' + (data.message || t('অর্ডার দেওয়া সম্ভব হয়নি।')));
+            }
+        } catch {
+            this.showToast(t('❌ নেটওয়ার্ক সমস্যা। আবার চেষ্টা করুন।'));
+        } finally {
+            this.orderSubmitting = false;
+        }
+    },
+
+    // ── Category Filter ──────────────────────────────────────────────────────
+    setCategory(this: any, cat: string | number) {
+        this.currentCategory = String(cat);
+        if (String(cat) === 'all') {
+            this.activeParentId = null;
+        }
+    },
+
+    setParentCategory(this: any, parentId: string) {
+        this.activeParentId  = parentId;
+        this.currentCategory = parentId;
+    },
+
+    // ── Promo Code ───────────────────────────────────────────────────────────
+    async applyPromo(this: any) {
+        if (this.promoApplied) return;
+        const code = this.promoCode.trim();
+        if (!code)              { this.showToast(t('প্রোমো কোড লিখুন')); return; }
+        if (this.cartTotal < 1) { this.showToast(t('আগে পণ্য যোগ করুন')); return; }
+
+        this.promoLoading = true;
+        this.promoMsg = '';
+        try {
+            const res = await fetch('/api/v1/public/apply-promo', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body:    JSON.stringify({ code, subtotal: this.cartTotal }),
+            });
+            const data = await res.json();
+            if (res.ok && data.status === 'success') {
+                this.promoDiscount    = data.discount;
+                this.promoApplied     = true;
+                this.promoCodeApplied = data.code || code.toUpperCase();
+                this.promoMsg         = data.message;
+            } else {
+                this.promoMsg     = data.message || t('অবৈধ প্রোমো কোড।');
+                this.promoApplied = false;
+            }
+        } catch {
+            this.promoMsg = t('নেটওয়ার্ক সমস্যা।');
+        } finally {
+            this.promoLoading = false;
+        }
+    },
+
+    // ── Submit Bottom Order Form ─────────────────────────────────────────────
+    async ofSubmit(this: any) {
+        const { name, phone, address, notes } = this.orderForm;
+        if (!name.trim())                              { this.showToast(t('❌ নাম দিন')); return; }
+        if (!phone.trim() || phone.trim().length < 11) { this.showToast(t('❌ সঠিক মোবাইল নম্বর দিন')); return; }
+        if (!address.trim())                           { this.showToast(t('❌ ঠিকানা দিন')); return; }
+        if (this.cartItems.length === 0)               { this.showToast(t('❌ কার্টে কোনো পণ্য নেই')); return; }
+
+        this.orderSubmitting = true;
+        try {
+            const items = this.cartItems.map((item: any) => ({
+                product_id:   item.id,
+                product_name: item.name,
+                quantity:     item.quantity,
+                unit_price:   item.price,
+                total_price:  item.price * item.quantity,
+                selected_attributes: item.selectedAttributes,
+            }));
+
+            const res = await fetch('/api/v1/public/place-order', {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+                body:    JSON.stringify({
+                    customer_name:    name.trim(),
+                    customer_phone:   phone.trim(),
+                    delivery_address: address.trim(),
+                    shipping_charge:  this.ofShip,
+                    subtotal:         this.cartTotal,
+                    discount_amount:  this.promoDiscount,
+                    promo_code_used:  this.promoApplied ? this.promoCodeApplied : null,
+                    total_amount:     this.ofGrandTotal,
+                    special_notes:    notes.trim() || null,
+                    items,
+                }),
+            });
+
+            const data = await res.json();
+            if (res.ok && data.status === 'success') {
+                this.showToast(t('🎉 অর্ডার সফল হয়েছে! শীঘ্রই যোগাযোগ করা হবে।'));
+                this.orderForm        = { name: '', phone: '', address: '', notes: '' };
+                this.cart             = {};
+                this.cartSelections   = {};
+                this.promoCode        = '';
+                this.promoApplied     = false;
+                this.promoDiscount    = 0;
+                this.promoMsg         = '';
+                this.promoCodeApplied = '';
+            } else {
+                this.showToast('❌ ' + (data.message || t('অর্ডার দেওয়া সম্ভব হয়নি।')));
+            }
+        } catch {
+            this.showToast(t('❌ নেটওয়ার্ক সমস্যা। আবার চেষ্টা করুন।'));
+        } finally {
+            this.orderSubmitting = false;
+        }
+    },
+
+    // ── Slider ───────────────────────────────────────────────────────────────
+    slGo(this: any, idx: number) {
+        this.slCurrent = Math.max(0, Math.min(idx, this.slTotal - 1));
+    },
+
+    slMove(this: any, dir: number) {
+        this.slGo((this.slCurrent + dir + this.slTotal) % this.slTotal);
+    },
+
+    onTouchStart(this: any, e: TouchEvent) {
+        this.slTouchStartX = e.touches[0].clientX;
+    },
+
+    onTouchEnd(this: any, e: TouchEvent) {
+        const diff = this.slTouchStartX - e.changedTouches[0].clientX;
+        if (Math.abs(diff) > 40) this.slMove(diff > 0 ? 1 : -1);
+    },
+
+    startSliderAuto(this: any) {
+        if (_slAutoTimer) clearInterval(_slAutoTimer);
+        _slAutoTimer = setInterval(() => {
+            if (this.slTotal > 1) this.slCurrent = (this.slCurrent + 1) % this.slTotal;
+        }, 4000);
+    },
+
+    // ── Toast ─────────────────────────────────────────────────────────────────
+    showToast(this: any, msg: string, ms = 2500) {
+        this.toastMsg     = msg;
+        this.toastVisible = true;
+        if (_toastTimer) clearTimeout(_toastTimer);
+        _toastTimer = setTimeout(() => { this.toastVisible = false; }, ms);
+    },
+
+    // ── Utilities ─────────────────────────────────────────────────────────────
+    resolveUrl(this: any, path: string): string {
+        if (!path) return '';
+        if (/^https?:\/\//i.test(path)) return path;
+        return `${window.location.origin}/${String(path).replace(/^\/+/, '')}`;
+    },
+
+    decodeHtml(this: any, html: string): string {
+        if (!html) return '';
+        try {
+            return (new DOMParser().parseFromString(html, 'text/html').body.textContent || '').replace(/\s+/g, ' ').trim();
+        } catch {
+            return String(html).replace(/<[^>]*>/g, ' ').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+        }
+    },
+
+    ratingStars(this: any, rating: number): string {
+        const v = Math.max(0, Math.min(5, Math.round(Number(rating || 5))));
+        return '★★★★★'.slice(0, v).padEnd(5, '☆');
+    },
+
+    extractList(this: any, payload: any): any[] {
+        if (Array.isArray(payload)) return payload;
+        if (payload && Array.isArray(payload.data)) return payload.data;
+        if (payload && payload.data && Array.isArray(payload.data.data)) return payload.data.data;
+        return [];
+    },
+
+    // ── API Loaders ───────────────────────────────────────────────────────────
+    async loadHeroSection(this: any) {
+        try {
+            const res = await fetch('/api/v1/hero-sections?status=active&limit=1', {
+                headers: { Accept: 'application/json' },
+            });
+            if (!res.ok) return;
+            const payload  = await res.json();
+            const list     = this.extractList(payload).filter(
+                (h: any) => String(h.status || '').toLowerCase() === 'active',
+            );
+            const heroData = list[0];
+            if (!heroData) return;
+
+            this.hero = heroData;
+            if (heroData.background_image) {
+                const bgUrl = this.resolveUrl(heroData.background_image);
+                this.heroStyle = {
+                    backgroundImage:    `linear-gradient(135deg,rgba(26,26,46,.88) 0%,rgba(45,21,21,.82) 60%,rgba(61,26,10,.82) 100%),url('${bgUrl}')`,
+                    backgroundSize:     'cover',
+                    backgroundPosition: 'center',
+                };
+            }
+        } catch (e) {
+            console.error('Hero load failed:', e);
+        }
+    },
+
+    async loadProductsAndCategories(this: any) {
+        this.productsLoading = true;
+        try {
+            const [catRes, prodRes] = await Promise.all([
+                fetch('/api/v1/product-categories?status=active&limit=200', { headers: { Accept: 'application/json' } }),
+                fetch('/api/v1/products?status=active&limit=200',           { headers: { Accept: 'application/json' } }),
+            ]);
+
+            const catPayload  = catRes.ok  ? await catRes.json()  : null;
+            const prodPayload = prodRes.ok ? await prodRes.json() : null;
+
+            const rawCats  = this.extractList(catPayload).filter(
+                (c: any) => String(c.status || 'active').toLowerCase() === 'active',
+            );
+            const rawProds = this.extractList(prodPayload).filter(
+                (p: any) => String(p.status || 'active').toLowerCase() === 'active',
+            );
+
+            const catMap: Record<string, string> = {};
+            if (rawCats.length) {
+                // Build full name map first (needed for badge labels on products)
+                rawCats.forEach((c: any) => {
+                    catMap[String(c.id)] = c.category_name || c.name || c.title || 'Category';
+                });
+
+                // Separate parent (top-level) and child categories
+                const parentCats = rawCats.filter((c: any) => !c.parent_category_id);
+                const childCats  = rawCats.filter((c: any) => !!c.parent_category_id);
+
+                this.categories = parentCats.map((c: any) => ({
+                    id:   String(c.id),
+                    name: c.category_name || c.name || c.title || 'Category',
+                }));
+
+                // Build parent → children map
+                const childMap: Record<string, { id: string; name: string }[]> = {};
+                childCats.forEach((c: any) => {
+                    const pid = String(c.parent_category_id);
+                    if (!childMap[pid]) childMap[pid] = [];
+                    childMap[pid].push({
+                        id:   String(c.id),
+                        name: c.category_name || c.name || c.title || 'Category',
+                    });
+                });
+                this.childCategoriesMap = childMap;
+            }
+
+            if (rawProds.length) {
+                this.menu = rawProds.map((p: any, idx: number) => {
+                    const regular    = Number(p.regular_price || p.price || 0);
+                    const sales      = Number(p.sales_price || 0);
+                    const finalPrice = sales > 0 && sales < regular ? sales : regular;
+                    const oldPrice   = regular > finalPrice ? regular : null;
+                    const catId      = p.category_id != null ? String(p.category_id) : null;
+                    const productImages = Array.isArray(p.image)
+                        ? p.image
+                        : (typeof p.image === 'string' && p.image
+                            ? p.image.startsWith('[')
+                                ? (() => {
+                                    try { const parsed = JSON.parse(p.image); return Array.isArray(parsed) ? parsed : [p.image]; }
+                                    catch { return [p.image]; }
+                                  })()
+                                : p.image.split(',').map((path: string) => path.trim()).filter(Boolean)
+                            : []);
+                    const primaryImage = productImages.find((path: unknown) => typeof path === 'string' && path);
+                    const resolvedImages = productImages
+                        .filter((path: unknown): path is string => typeof path === 'string' && path.trim().length > 0)
+                        .map((path: string) => this.resolveUrl(path));
+                    const attributeGroups: Array<{
+                        name: string;
+                        options: Array<{ value: string; colorCode: string | null }>;
+                    }> = [];
+                    if (Array.isArray(p.attribute_options)) {
+                        p.attribute_options.forEach((option: any) => {
+                            const attributeName = option.attribute?.name || option.attribute?.title;
+                            const optionValue = option.option_value;
+                            if (!attributeName || !optionValue) return;
+
+                            let group = attributeGroups.find(
+                                (item) => item.name.toLowerCase() === String(attributeName).toLowerCase()
+                            );
+                            if (!group) {
+                                group = { name: String(attributeName), options: [] };
+                                attributeGroups.push(group);
+                            }
+
+                            const value = String(optionValue);
+                            if (!group.options.some((item) => item.value.toLowerCase() === value.toLowerCase())) {
+                                group.options.push({
+                                    value,
+                                    colorCode: option.color_code || null,
+                                });
+                            }
+                        });
+                    }
+                    return {
+                        id:         Number(p.id),
+                        emoji:      EMOJIS[idx % EMOJIS.length],
+                        image:      primaryImage ? this.resolveUrl(primaryImage) : null,
+                        images:     resolvedImages,
+                        name:       p.name || p.title || 'Product',
+                        category:   p.category_name || (catId ? (catMap[catId] || null) : null),
+                        attributeGroups,
+                        desc:       this.decodeHtml(p.description || ''),
+                        descriptionHtml: p.description || '',
+                        price:      finalPrice,
+                        oldPrice,
+                        sku:        p.sku || null,
+                        quantity:   Number(p.quantity || 0),
+                        isFeatured: Number(p.is_featured || 0) === 1,
+                        badge:      catId ? (catMap[catId] || null) : null,
+                        bg:         'linear-gradient(135deg, #fff0e6 0%, #fde8d8 100%)',
+                        categoryId: catId,
+                    };
+                });
+            }
+        } catch (e) {
+            console.error('Products load failed:', e);
+        } finally {
+            this.productsLoading = false;
+        }
+    },
+
+    async loadTestimonials(this: any) {
+        try {
+            const res = await fetch('/api/v1/testimonials?status=active&limit=20', {
+                headers: { Accept: 'application/json' },
+            });
+            if (!res.ok) return;
+            const payload = await res.json();
+            const list    = this.extractList(payload)
+                .filter((t: any) => String(t.status || 'active').toLowerCase() === 'active')
+                .filter((t: any) => String(t.is_published ?? 1) !== '0')
+                .slice(0, 20);
+
+            this.testimonials = list.map((item: any) => ({
+                ...item,
+                testimonial_text: this.decodeHtml(item.testimonial_text || item.description || ''),
+                imageUrl: (item.customer_image || item.image || item.avatar)
+                    ? this.resolveUrl(item.customer_image || item.image || item.avatar)
+                    : null,
+            }));
+        } catch (e) {
+            console.error('Testimonials load failed:', e);
+        }
+    },
+
+    async loadDeliveryAreas(this: any) {
+        try {
+            const res  = await fetch('/api/v1/public/delivery-areas', { headers: { Accept: 'application/json' } });
+            if (!res.ok) return;
+            const data  = await res.json();
+            const areas = data.data || [];
+            if (areas.length) {
+                this.shippingOptions = areas.map((a: any) => ({
+                    value: Number(a.delivery_charge || 0),
+                    label: `${a.area_name || t('এলাকা')} — ৳ ${a.delivery_charge || 0}`,
+                }));
+                this.modal.shipping  = this.shippingOptions[0].value;
+            }
+        } catch {
+            // keep static defaults
+        }
+    },
+};

@@ -1,0 +1,99 @@
+# ==========================================
+# Laravel Application
+# ==========================================
+
+/application/.env
+/application/.env.*
+!/application/.env.example
+
+/application/vendor/
+/application/node_modules/
+/application/public/build/
+/application/public/hot
+/application/public/storage
+/application/public/uploads/
+
+/application/storage/*.key
+/application/storage/logs/*
+/application/storage/framework/cache/*
+/application/storage/framework/sessions/*
+/application/storage/framework/views/*
+
+!/application/storage/framework/cache/.gitignore
+!/application/storage/framework/sessions/.gitignore
+!/application/storage/framework/views/.gitignore
+
+/application/bootstrap/cache/*.php
+!/application/bootstrap/cache/.gitignore
+
+/application/.phpunit.cache
+/application/.phpunit.result.cache
+/application/auth.json
+
+# ==========================================
+# Deployment
+# ==========================================
+
+/application/.deploy_tools/
+/deploy_setup_commands.sh
+/deploy_to_vps.sh
+
+# ==========================================
+# Docker Secrets
+# ==========================================
+
+.env.docker
+*.pem
+*.key
+
+# ==========================================
+# IDE
+# ==========================================
+
+.idea/
+.vscode/
+.fleet/
+
+# ==========================================
+# OS
+# ==========================================
+
+.DS_Store
+Thumbs.db
+
+# ==========================================
+# Node / NPM
+# ==========================================
+
+npm-debug.log
+yarn-error.log
+
+# ==========================================
+# Other
+# ==========================================
+
+Homestead.json
+Homestead.yaml
+
+/password
+
+# The repo is public: notes about the old ecommerce server stay on the owner's computer
+/docs/01-project-overview.md
+/docs/05-server.md
+/docs/06-cloudflare-domain-ssl.md
+/docs/07-deploy-update.md
+/docs/08-backup-restore.md
+/docs/09-tenancy-packages.md
+/docs/11-work-history.md
+/docs/12-problems-solutions.md
+/docs/14-access-secrets.md
+/docs/15-pending.md
+/docs/README.md
+/docs/guides/docker-new-project.md
+/docs/modules/saas-platform.md
+/docs/reference/_build/guide.template.html
+/docs/reference/saas-conversion-guide.html
+/docs/reference/single-page-apps-reference.html
+
+# Photos of people from the old template
+/application/public/frontend/asset/img/team/

@@ -1,0 +1,19 @@
+<?php
+
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Route;
+/*
+|--------------------------------------------------------------------------
+| Admin API Routes
+|--------------------------------------------------------------------------
+*/
+
+require __DIR__ . '/../Modules/Routes/Backend/ApiRoutes.php';
+
+/*
+|--------------------------------------------------------------------------
+| Frontend API Routes
+|--------------------------------------------------------------------------
+*/
+
+require __DIR__ . '/../Modules/Routes/Frontend/ApiRoutes.php';

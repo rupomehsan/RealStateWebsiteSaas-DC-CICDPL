@@ -1,0 +1,41 @@
+# Git
+.git/
+.github/
+password
+# Laravel environment secrets
+application/.env
+application/.env.*
+!application/.env.example
+
+# Composer dependencies
+application/vendor/
+
+# Node dependencies
+application/node_modules/
+
+# Laravel runtime files
+application/storage/logs/*
+application/storage/framework/cache/*
+application/storage/framework/sessions/*
+application/storage/framework/views/*
+application/bootstrap/cache/*.php
+
+# Uploaded user files (will use Docker volume)
+application/public/uploads/
+
+# Existing frontend build files
+application/public/build/
+application/public/hot
+
+# IDE and OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Deployment files
+application/.deploy_tools/
+
+# Temporary files
+*.log
+*.tmp

@@ -1,0 +1,83 @@
+/**
+ * Form Fields Configuration
+ * Auto-generated — edit data_list / class / is_visible as needed.
+ */
+
+export default [
+	{
+		name: "terms_bg",
+		label: "Picture above the terms (optional)",
+		type: "file",
+		multiple: false,
+		accept: "image/*",
+		value: "",
+		is_visible: true,
+		class: "col-md-6",
+	},
+	{
+		name: "privacy_policy_bg",
+		label: "Picture above the privacy policy (optional)",
+		type: "file",
+		multiple: false,
+		accept: "image/*",
+		value: "",
+		is_visible: true,
+		class: "col-md-6",
+	},
+	{
+		name: "shipping_policy_bg",
+		label: "Picture above the shipping policy (optional)",
+		type: "file",
+		multiple: false,
+		accept: "image/*",
+		value: "",
+		is_visible: true,
+		class: "col-md-6",
+	},
+	{
+		name: "return_policy_bg",
+		label: "Picture above the return policy (optional)",
+		type: "file",
+		multiple: false,
+		accept: "image/*",
+		value: "",
+		is_visible: true,
+		class: "col-md-6",
+	},
+	{
+		name: "terms",
+		label: "Terms and conditions",
+		type: "textarea",
+		rows: 4,
+		value: "",
+		is_visible: true,
+		class: "col-md-12",
+	},
+	{
+		name: "privacy_policy",
+		label: "Privacy policy",
+		type: "textarea",
+		rows: 4,
+		value: "",
+		is_visible: true,
+		class: "col-md-12",
+	},
+	{
+		name: "shipping_policy",
+		label: "Shipping policy",
+		type: "textarea",
+		rows: 4,
+		value: "",
+		is_visible: true,
+		class: "col-md-12",
+	},
+	{
+		name: "return_policy",
+		label: "Return policy",
+		type: "textarea",
+		rows: 4,
+		value: "",
+		is_visible: true,
+		class: "col-md-12",
+	},
+];

@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Development helper. Run ./dev without arguments for usage.
+set -euo pipefail
+cd "$(dirname "$0")"
+dc() { docker compose --env-file .env.docker -f infrastructure/docker/docker-compose.yml -f infrastructure/docker/docker-compose.dev.yml "$@"; }
+tty=(); [ -t 0 ] && [ -t 1 ] || tty=(-T)
+
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  up)      dc up -d "$@" ;;
+  down)    dc down ;;                       # keeps the database
+  build)   dc build app nginx && dc up -d ;; # after a Vue, CSS or package change
+  ps)      dc ps "$@" ;;
+  logs)    dc logs -f --tail=100 "$@" ;;
+  artisan) dc exec "${tty[@]}" app php artisan "$@" ;;
+  migrate) dc exec -T app sh -s < infrastructure/scripts/migrate-all.sh ;;
+  sh)      dc exec "${tty[@]}" app bash ;;
+  *) echo "usage: ./dev up|down|build|ps|logs|artisan|migrate|sh [args]" ;;
+esac
